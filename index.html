@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Adaptive Survival Arena 3D — DDA Research Prototype</title>
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+<div class="shell" id="appShell">
+  <header>
+    <div class="brand">
+      <div class="brand-mark">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#9cecf2" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2.8 20 7v10l-8 4.2L4 17V7l8-4.2Z"/>
+          <path d="M12 12 20 7M12 12v9M12 12 4 7"/>
+        </svg>
+      </div>
+      <div>
+        <h1>Adaptive Survival Arena <span class="badge-3d">3D</span></h1>
+        <div class="subtitle">DYNAMIC DIFFICULTY ADJUSTMENT · PYTHON PYTORCH + WEBGL</div>
+      </div>
+    </div>
+
+    <div class="header-right">
+      <div class="aspect-switch" role="group" aria-label="Viewport aspect ratio">
+        <button class="aspect-btn active" data-aspect="16-9" title="Standard 16:9 Lab View">16:9 Lab</button>
+        <button class="aspect-btn" data-aspect="21-9" title="Ultrawide 21:9 Cinema View">21:9 Wide</button>
+        <button class="aspect-btn" data-aspect="theater" title="Full-width Theater View">Theater</button>
+      </div>
+      <div class="tag">3D DDA Experiment</div>
+    </div>
+  </header>
+
+  <div class="layout" id="mainLayout">
+    <main class="game-panel">
+      <div class="game-top">
+        <div class="mode-pill">
+          <span class="dot" id="statusDot"></span>
+          <span id="modeLabel">Ready to deploy</span>
+        </div>
+        <div class="top-actions">
+          <button id="muteBtn" title="Toggle synthesized sound effects">Sound: On</button>
+          <button id="pauseBtn" disabled>Pause</button>
+          <button id="restartBtn" disabled>Restart</button>
+          <button id="exportBtn">Export CSV</button>
+        </div>
+      </div>
+
+      <div class="canvas-wrap aspect-16-9" id="canvasWrap">
+        <canvas id="game" aria-label="3D top-down survival shooter arena"></canvas>
+
+        <!-- Minimal live HUD floating inside the 3D viewport -->
+        <div class="hud-float hidden" id="hudFloat">
+          <div class="hud-chip">
+            <span class="hud-k">DASH</span>
+            <div class="hud-bar"><div class="hud-bar-fill" id="dashFill"></div></div>
+            <span class="hud-v" id="dashText">READY</span>
+          </div>
+          <div class="hud-chip">
+            <span class="hud-k">NEXT DDA</span>
+            <div class="hud-bar"><div class="hud-bar-fill cyan" id="ddaFill"></div></div>
+            <span class="hud-v" id="ddaTimerText">4.0s</span>
+          </div>
+          <div class="hud-chip hidden" id="dqnHudChip">
+            <span class="hud-k">DQN</span>
+            <span class="hud-badge" id="dqnModeBadge">EXPLORE</span>
+          </div>
+        </div>
+
+        <div class="dda-toast hidden" id="ddaToast">DIFFICULTY ADJUSTED</div>
+
+        <!-- Start Modal -->
+        <div class="overlay" id="startOverlay">
+          <div class="modal">
+            <div class="eyebrow">3D AI + Game Adaptation Lab</div>
+            <h2>Survive. Adapt. Repeat.</h2>
+            <p>Pilot an armored exo-mech inside a 3D combat arena while the system tracks your skill in real time. Compare baseline fixed difficulty against Rule-based and Deep Q-Network (DQN) adaptation.</p>
+            <div class="mode-grid" id="modeGrid">
+              <button class="mode-option" data-mode="fixed">
+                <strong>Fixed difficulty</strong>
+                <span>Difficulty locked at level 2. Traditional control baseline.</span>
+              </button>
+              <button class="mode-option" data-mode="rule">
+                <strong>Rule-based DDA</strong>
+                <span>Adjusts challenge every 4s from kills, damage &amp; health.</span>
+              </button>
+              <button class="mode-option selected" data-mode="dqn">
+                <strong>DQN-based DDA</strong>
+                <span>Online Deep Q-Network learns difficulty policy via replay.</span>
+              </button>
+            </div>
+            <div class="pilot-row">
+              <span class="pilot-label">Pilot / Cap:</span>
+              <div class="pilot-switch" id="pilotGrid" role="group" aria-label="Pilot control mode">
+                <button class="pilot-btn active" data-pilot="human">Human</button>
+                <button class="pilot-btn" data-pilot="novice">Bot: Novice</button>
+                <button class="pilot-btn" data-pilot="intermediate">Bot: Mid</button>
+                <button class="pilot-btn" data-pilot="expert">Bot: Expert</button>
+              </div>
+              <div class="pilot-switch" id="capGrid" role="group" aria-label="Round duration cap">
+                <button class="cap-btn active" data-cap="60" title="60s per run (~3.5 min per volunteer)">60s Fast</button>
+                <button class="cap-btn" data-cap="90">90s</button>
+                <button class="cap-btn" data-cap="0">Endless</button>
+              </div>
+            </div>
+            <div class="start-btn-row">
+              <button class="primary" id="startBtn">Deploy Single Run</button>
+              <button class="primary study-auto-btn" id="startStudyBtn" title="Auto-runs Fixed, Rule, DQN in blind Latin square (~3.5 min total)">Blind 3-Run Study (P01)</button>
+            </div>
+            <div class="hint-grid">
+              <div class="hint"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><br>Move mech</div>
+              <div class="hint"><kbd>Mouse</kbd> + Hold Click<br>Aim &amp; fire plasma</div>
+              <div class="hint"><kbd>Shift</kbd> Dash · <kbd>Space</kbd> Pause<br>Evade &amp; control</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Pause Modal -->
+        <div class="overlay hidden" id="pauseOverlay">
+          <div class="modal modal-sm">
+            <div class="eyebrow">Simulation paused</div>
+            <h2>Take a breather.</h2>
+            <p>Your 3D arena state, metrics, and DQN learning weights are preserved.</p>
+            <button class="primary" id="resumeBtn">Resume run</button>
+          </div>
+        </div>
+
+        <!-- End Modal -->
+        <div class="overlay hidden" id="endOverlay">
+          <div class="modal modal-md">
+            <div class="eyebrow">Run complete</div>
+            <h2 id="endTitle">Arena over</h2>
+            <p id="endSummary">Your performance has been recorded.</p>
+            <div class="study-box" id="studyBox">
+              <div class="study-head">
+                <strong>Post-Run Study Survey (1–5 Likert)</strong>
+                <label class="pid-wrap">ID <input id="studyPidInput" type="text" value="P01" maxlength="12" /></label>
+              </div>
+              <div class="likert-grid" id="likertGrid">
+                <div class="likert-row" data-q="q1"><span>Q1 Balance (fair/optimal)</span><div class="likert-pills"><button type="button" data-val="1">1</button><button type="button" data-val="2">2</button><button type="button" data-val="3" class="active">3</button><button type="button" data-val="4">4</button><button type="button" data-val="5">5</button></div></div>
+                <div class="likert-row" data-q="q2"><span>Q2 Enjoyment / fun</span><div class="likert-pills"><button type="button" data-val="1">1</button><button type="button" data-val="2">2</button><button type="button" data-val="3" class="active">3</button><button type="button" data-val="4">4</button><button type="button" data-val="5">5</button></div></div>
+                <div class="likert-row" data-q="q3"><span>Q3 Frustration spikes</span><div class="likert-pills"><button type="button" data-val="1">1</button><button type="button" data-val="2">2</button><button type="button" data-val="3" class="active">3</button><button type="button" data-val="4">4</button><button type="button" data-val="5">5</button></div></div>
+                <div class="likert-row" data-q="q4"><span>Q4 Boredom / too easy</span><div class="likert-pills"><button type="button" data-val="1">1</button><button type="button" data-val="2">2</button><button type="button" data-val="3" class="active">3</button><button type="button" data-val="4">4</button><button type="button" data-val="5">5</button></div></div>
+                <div class="likert-row" data-q="q5"><span>Q5 Perceived adaptation</span><div class="likert-pills"><button type="button" data-val="1">1</button><button type="button" data-val="2">2</button><button type="button" data-val="3" class="active">3</button><button type="button" data-val="4">4</button><button type="button" data-val="5">5</button></div></div>
+              </div>
+              <button id="saveStudyBtn" class="study-save-btn">Save Study CSV + Ratings</button>
+              <div id="studySaveStatus" class="study-status"></div>
+            </div>
+            <div class="end-actions">
+              <button id="menuBtn">Change mode</button>
+              <button class="primary" id="againBtn">Play again</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="bottom-bar">
+        <div class="stat"><div class="stat-label">Survival time</div><div class="stat-value" id="timeValue">00:00</div></div>
+        <div class="stat"><div class="stat-label">Enemies eliminated</div><div class="stat-value" id="killsValue">0</div></div>
+        <div class="stat"><div class="stat-label">Difficulty level</div><div class="stat-value" id="difficultyValue">2 / 5</div></div>
+        <div class="stat"><div class="stat-label">DQN training steps</div><div class="stat-value" id="trainValue">0</div></div>
+      </div>
+    </main>
+
+    <aside class="side" id="sidePanel">
+      <section class="side-card">
+        <div class="card-title">Mech telemetry</div>
+        <div class="health-head"><span>Hull Integrity</span><strong id="healthText">100 / 100</strong></div>
+        <div class="health-track"><div class="health-fill" id="healthFill"></div></div>
+        <div class="metric-list" style="margin-top:14px">
+          <div class="metric-row"><span>Shots fired</span><strong id="shotsValue">0</strong></div>
+          <div class="metric-row"><span>Accuracy</span><strong id="accuracyValue">—</strong></div>
+          <div class="metric-row"><span>Damage taken</span><strong id="damageValue">0</strong></div>
+          <div class="metric-row"><span>Hostiles active</span><strong id="enemyValue">0</strong></div>
+        </div>
+      </section>
+
+      <section class="side-card">
+        <div class="card-title">DDA controller</div>
+        <div class="metric-list">
+          <div class="metric-row"><span>AI Backend</span><strong id="backendValue">Connecting...</strong></div>
+          <div class="metric-row"><span>Controller</span><strong id="controllerValue">DQN-based DDA</strong></div>
+          <div class="metric-row"><span>Last decision</span><strong id="actionValue">Waiting</strong></div>
+          <div class="metric-row"><span>Last reward</span><strong id="rewardValue">—</strong></div>
+          <div class="metric-row"><span>Exploration ε</span><strong id="epsilonValue">1.00</strong></div>
+          <div class="metric-row"><span>Replay memory</span><strong id="memoryValue">0 / 700</strong></div>
+        </div>
+        <div class="q-panel" id="qPanel">
+          <div class="q-title">Live DQN Q-Values <span id="qSource">Waiting</span></div>
+          <div class="q-row">
+            <span>Decrease</span>
+            <div class="q-track"><div class="q-fill" id="qBar0"></div></div>
+            <strong id="qVal0">0.00</strong>
+          </div>
+          <div class="q-row">
+            <span>Maintain</span>
+            <div class="q-track"><div class="q-fill" id="qBar1"></div></div>
+            <strong id="qVal1">0.00</strong>
+          </div>
+          <div class="q-row">
+            <span>Increase</span>
+            <div class="q-track"><div class="q-fill" id="qBar2"></div></div>
+            <strong id="qVal2">0.00</strong>
+          </div>
+        </div>
+        <div class="agent-box">
+          <div class="agent-head"><span>Agent status</span><span class="agent-state" id="agentState">Standby</span></div>
+          <div class="agent-text" id="agentText">Choose a mode and deploy. Use Pre-train to test an experienced DQN right away, or Reset to watch it learn from scratch.</div>
+          <div class="agent-btn-row">
+            <button id="pretrainDqnBtn" class="reset-btn accent" title="Run fast simulated player episodes so you can feel a trained DQN immediately">Pre-train DQN</button>
+            <button id="resetDqnBtn" class="reset-btn">Reset DQN</button>
+          </div>
+        </div>
+        <div class="mini-note">Difficulty scales enemy spawn rate, speed, armor tier (Swarmer → Sentinel → Juggernaut), and visibly shifts the arena's threat lighting.</div>
+      </section>
+
+      <section class="side-card">
+        <div class="card-title">Difficulty history</div>
+        <canvas class="chart" id="historyChart" width="560" height="150"></canvas>
+        <div class="legend">
+          <span><i style="background:#58d7e8"></i>Difficulty level</span>
+          <span><i style="background:#f6c66b"></i>Decision point</span>
+        </div>
+        <div class="footer-note">Export CSV saves decision-by-decision data (state vector, action, reward, and difficulty) for research analysis.</div>
+      </section>
+
+      <section class="side-card">
+        <div class="card-title">Research model</div>
+        <div class="metric-list">
+          <div class="metric-row"><span>State features</span><strong>5</strong></div>
+          <div class="metric-row"><span>Available actions</span><strong>3</strong></div>
+          <div class="metric-row"><span>Reward type</span><strong>Composite</strong></div>
+          <div class="metric-row"><span>Decision interval</span><strong>4 seconds</strong></div>
+        </div>
+        <div class="mini-note">
+          <strong style="color:#d8e7f9">State:</strong> health, recent kills, recent damage, enemy density, survival time.<br>
+          <strong style="color:#d8e7f9">Actions:</strong> decrease, maintain, or increase difficulty.<br>
+          <strong style="color:#d8e7f9">Reward:</strong> kill score + survival + balanced damage − unnecessary changes.
+        </div>
+      </section>
+    </aside>
+  </div>
+</div>
+
+<script src="lib/three.min.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/dda.js"></script>
+<script src="js/models.js"></script>
+<script src="js/game.js"></script>
+</body>
+</html>
